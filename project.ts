@@ -192,18 +192,25 @@ function findSourceFiles(dirs: string[]): string[] {
   );
 }
 
-// Imported here rather than at the top, so building and testing don't need
-// npm install. clang-tidy must be 22 or later: earlier versions analyze the
-// library code too, only to drop its findings, which multiplies the run time
-async function loadClangTools() {
-  try {
-    return await import("@polycam/clang-tools");
-  } catch {
-    error(`clang-format and clang-tidy are missing, run "npm install".`);
+// clang-tidy must be 22 or later: earlier versions analyze the library code
+// too, only to drop its findings, which multiplies the run time
+const LLVM_VERSION = 22;
+
+function runClangTool(
+  tool: "clang-format" | "clang-tidy",
+  args: string[],
+): boolean {
+  const command = `${tool}-${LLVM_VERSION}`;
+  const result = spawnSync(command, args, { stdio: "inherit" });
+  if (result.error) {
+    error(
+      `couldn't run ${command}: ${result.error.message}. The dev VM's setup provides it, as the apt package of that name.`,
+    );
   }
+  return result.status === 0;
 }
 
-// Imported here, as the clang tools are, so building and testing don't need
+// Imported here rather than at the top, so building and testing don't need
 // npm install
 async function loadSerialTools() {
   try {
@@ -323,37 +330,33 @@ const flashPort = values.flash ? await chooseSerialPort() : undefined;
 
 if (values.format) {
   console.log("Formatting\n");
-  const { run } = await loadClangTools();
   const files = findSourceFiles(FORMATTED_DIRS);
-  if (run("clang-format", ["-i", ...files]).status !== 0) {
+  if (!runClangTool("clang-format", ["-i", ...files])) {
     process.exit(-1);
   }
 }
 
 if (values.lint) {
   console.log("Linting\n");
-  const { run } = await loadClangTools();
   const guardsFailed = findSourceFiles(LINTED_DIRS).reduce<boolean>(
     (failed, file) => checkHeaderGuard(file) || failed,
     false,
   );
-  const formatted =
-    run("clang-format", [
-      "--dry-run",
-      "-Werror",
-      ...findSourceFiles(FORMATTED_DIRS),
-    ]).status === 0;
+  const formatted = runClangTool("clang-format", [
+    "--dry-run",
+    "-Werror",
+    ...findSourceFiles(FORMATTED_DIRS),
+  ]);
   // Every header is linted as its own translation unit, so its findings are
   // reported once rather than once per file that includes it
-  const tidied =
-    run("clang-tidy", [
-      "--quiet",
-      "--warnings-as-errors=*",
-      "--header-filter=^$",
-      ...findSourceFiles(LINTED_DIRS),
-      "--",
-      ...buildCompileArgs(readControllerMetadata()),
-    ]).status === 0;
+  const tidied = runClangTool("clang-tidy", [
+    "--quiet",
+    "--warnings-as-errors=*",
+    "--header-filter=^$",
+    ...findSourceFiles(LINTED_DIRS),
+    "--",
+    ...buildCompileArgs(readControllerMetadata()),
+  ]);
   if (guardsFailed || !formatted || !tidied) {
     process.exit(-1);
   }
