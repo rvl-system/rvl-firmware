@@ -32,6 +32,9 @@ along with RVL Firmware.  If not, see <http://www.gnu.org/licenses/>.
 
 #define ALL_CAPABILITIES 0x7f
 
+const uint8_t HARDWARE_ID[HARDWARE_ID_LENGTH] = {
+    0x24, 0xdc, 0xc3, 0xa1, 0xb2, 0xf4};
+
 FakeInfrastructure& infrastructure = fake.infrastructureEndpoint;
 
 // One count per property's event, indexed as the wire numbers them
@@ -99,7 +102,7 @@ struct Status {
 };
 
 Status readStatus(const Bytes& bytes) {
-  TEST_ASSERT_EQUAL(33, bytes.size());
+  TEST_ASSERT_EQUAL(39, bytes.size());
   TEST_ASSERT_EQUAL(RVLI_PACKET_TYPE_STATUS, bytes[6]);
   std::string nickname(bytes.begin() + 15, bytes.begin() + 31);
   nickname = nickname.substr(0, nickname.find('\0'));
@@ -118,6 +121,7 @@ void setUp() {
   rvl::setDeviceMode(rvl::DeviceMode::Receiver);
   rvl::Scenes::reset();
   rvl::setCapabilities(ALL_CAPABILITIES);
+  memcpy(fake.hardwareId, HARDWARE_ID, HARDWARE_ID_LENGTH);
   rvl::setMaxPixelCount(300);
   rvl::setChannel(0);
   rvl::setBrightness(50);
@@ -151,7 +155,7 @@ void test_a_query_is_answered_with_this_nodes_status() {
   const Bytes expected = {'R', 'V', 'L', 'I', RVLI_VERSION, LOCAL_ID,
       RVLI_PACKET_TYPE_STATUS, CONFIGURER_ID, ALL_CAPABILITIES, 0, 50, 0x01,
       0x2c, 2, 60, 'M', 'i', 'n', 'i', ' ', '1', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-      0x05, 0xdc};
+      0x05, 0xdc, 0x24, 0xdc, 0xc3, 0xa1, 0xb2, 0xf4};
   deliver(query(LOCAL_ID));
   TEST_ASSERT_EQUAL(1, listBroadcastsSent().size());
   TEST_ASSERT_PACKET(expected, listBroadcastsSent()[0].bytes);

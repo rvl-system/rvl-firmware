@@ -22,7 +22,9 @@ along with RVL Firmware.  If not, see <http://www.gnu.org/licenses/>.
 
 #include <deque>
 #include <rvl.hpp>
+#include <rvl/config.hpp>
 #include <stdint.h>
+#include <string.h>
 #include <string>
 #include <vector>
 
@@ -163,6 +165,7 @@ public:
   bool linkUp = false;
   // Returned by random() in order, then 0
   std::deque<uint32_t> randomValues;
+  uint8_t hardwareId[HARDWARE_ID_LENGTH] = {0};
   std::string output;
 
   Animation& animation() override {
@@ -190,6 +193,10 @@ public:
     uint32_t value = randomValues.front();
     randomValues.pop_front();
     return value;
+  }
+
+  void readHardwareId(uint8_t* destination) override {
+    memcpy(destination, hardwareId, HARDWARE_ID_LENGTH);
   }
 
   void print(const char* str) override {
