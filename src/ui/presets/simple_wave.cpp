@@ -26,8 +26,7 @@ along with RVL Firmware.  If not, see <http://www.gnu.org/licenses/>.
 #include <vector>
 
 // Wave without its foreground layer, so the strip's average color holds still
-// while the pattern moves. The same bytes as rvl-node's
-// createSimpleWaveParameters at full brightness
+// while the pattern moves
 namespace SimpleWave {
 
 uint8_t rate;
