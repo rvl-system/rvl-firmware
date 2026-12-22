@@ -48,15 +48,6 @@ const CRGB IDENTIFY_COLORS[] = {CRGB(0, 0, 0), CRGB(255, 255, 255),
     CRGB(255, 0, 0), CRGB(0, 255, 0), CRGB(0, 0, 255)};
 
 void init() {
-  // Segment ends are inclusive and index leds directly, so an end past the last
-  // pixel writes into whatever global the linker placed after the array
-  for (auto& segment : segments) {
-    if (segment.end >= LED_MAX_PIXELS) {
-      rvl::error("Segment end %d is past the last pixel %d, clamping",
-          segment.end, LED_MAX_PIXELS - 1);
-      segment.end = LED_MAX_PIXELS - 1;
-    }
-  }
   // Told RGB: the configured order is applied by permuteColorOrder each frame
   controller =
       &FastLED.addLeds<WS2812B, LED_DATA_PIN, RGB>(leds, LED_MAX_PIXELS);
@@ -110,50 +101,35 @@ void renderParametric(
   // Scaled to 256, sin8's cycle, so the period's wrap lands on a whole cycle
   uint32_t t =
       animationClock % (settings.timePeriod * 100) * 256 / settings.timePeriod;
-  for (const auto& segment : segments) {
-    // Only the configured pixels: a short strip renders only its own length
-    if (segment.start >= pixelCount) {
-      continue;
+  for (uint16_t i = 0; i < pixelCount; i++) {
+    uint8_t x = 256 * (i % settings.distancePeriod) / settings.distancePeriod;
+
+    CHSV layerHSV[NUM_LAYERS];
+    CRGB layerRGB[NUM_LAYERS];
+    uint8_t alphaValues[NUM_LAYERS];
+
+    for (uint8_t j = 0; j < NUM_LAYERS; j++) {
+      layerHSV[j].h = calculatePixelValue(settings.layers[j].h, t, x);
+      layerHSV[j].s = calculatePixelValue(settings.layers[j].s, t, x);
+      layerHSV[j].v = calculatePixelValue(settings.layers[j].v, t, x);
+      alphaValues[j] = calculatePixelValue(settings.layers[j].a, t, x);
+      hsv2rgb_spectrum(layerHSV[j], layerRGB[j]);
     }
-    uint16_t end = min<uint16_t>(segment.end, pixelCount - 1);
-    for (uint16_t i = segment.start; i <= end; i++) {
-      uint16_t normalizedIndex = 0;
-      if (segment.reverse) {
-        normalizedIndex = (segment.end - i) + segment.offset;
-      } else {
-        normalizedIndex = (i - segment.start) + segment.offset;
-      }
-      uint8_t x = 256 * (normalizedIndex % settings.distancePeriod) /
-          settings.distancePeriod;
-
-      CHSV layerHSV[NUM_LAYERS];
-      CRGB layerRGB[NUM_LAYERS];
-      uint8_t alphaValues[NUM_LAYERS];
-
-      for (uint8_t j = 0; j < NUM_LAYERS; j++) {
-        layerHSV[j].h = calculatePixelValue(settings.layers[j].h, t, x);
-        layerHSV[j].s = calculatePixelValue(settings.layers[j].s, t, x);
-        layerHSV[j].v = calculatePixelValue(settings.layers[j].v, t, x);
-        alphaValues[j] = calculatePixelValue(settings.layers[j].a, t, x);
-        hsv2rgb_spectrum(layerHSV[j], layerRGB[j]);
-      }
-      out[i] = layerRGB[NUM_LAYERS - 1];
-      for (int8_t j = NUM_LAYERS - 2; j >= 0; j--) {
-        out[i] = blend(out[i], layerRGB[j], alphaValues[j]);
-      }
+    out[i] = layerRGB[NUM_LAYERS - 1];
+    for (int8_t j = NUM_LAYERS - 2; j >= 0; j--) {
+      out[i] = blend(out[i], layerRGB[j], alphaValues[j]);
     }
   }
 }
 
 // At the frame's time rather than a live clock read, so both renders of a
-// dissolve, and every board's render of a frame, see the same instant. Cleared
-// first, so a pixel outside every segment shows black rather than whatever
-// last wrote it, such as identify
+// dissolve, and every board's render of a frame, see the same instant
 void renderScene(const RVLScene& scene, uint32_t frame, CRGB* out) {
-  fill_solid(out, pixelCount, CRGB::Black);
   const auto* settings = std::get_if<RVLParametricSettings>(&scene.content);
   if (settings != nullptr) {
     renderParametric(*settings, frame * FRAME_PERIOD, out);
+  } else {
+    fill_solid(out, pixelCount, CRGB::Black);
   }
 }
 
