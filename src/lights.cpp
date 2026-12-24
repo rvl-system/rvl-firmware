@@ -101,8 +101,12 @@ void renderParametric(
   // Scaled to 256, sin8's cycle, so the period's wrap lands on a whole cycle
   uint32_t t =
       animationClock % (settings.timePeriod * 100) * 256 / settings.timePeriod;
+  uint16_t pixelOffset = rvl::getPixelOffset();
+  bool isReversed = rvl::getDirection() == rvl::Direction::Reverse;
   for (uint16_t i = 0; i < pixelCount; i++) {
-    uint8_t x = 256 * (i % settings.distancePeriod) / settings.distancePeriod;
+    uint16_t position = pixelOffset + (isReversed ? pixelCount - 1 - i : i);
+    uint8_t x =
+        256 * (position % settings.distancePeriod) / settings.distancePeriod;
 
     CHSV layerHSV[NUM_LAYERS];
     CRGB layerRGB[NUM_LAYERS];

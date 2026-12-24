@@ -50,13 +50,15 @@ RVLWifi::System* wifiSystem;
 void startBackgroundLoop();
 
 // The properties this board takes over the wire
-uint8_t buildCapabilities() {
-  uint8_t capabilities = rvl::capabilityBit(rvl::Property::Channel) |
+uint16_t buildCapabilities() {
+  uint16_t capabilities = rvl::capabilityBit(rvl::Property::Channel) |
       rvl::capabilityBit(rvl::Property::Brightness) |
       rvl::capabilityBit(rvl::Property::PixelCount) |
       rvl::capabilityBit(rvl::Property::ColorOrder) |
       rvl::capabilityBit(rvl::Property::Nickname) |
-      rvl::capabilityBit(rvl::Property::CurrentLimit);
+      rvl::capabilityBit(rvl::Property::CurrentLimit) |
+      rvl::capabilityBit(rvl::Property::PixelOffset) |
+      rvl::capabilityBit(rvl::Property::Direction);
 #ifdef HAS_STATUS_LED
   capabilities |= rvl::capabilityBit(rvl::Property::StatusLedBrightness);
 #endif

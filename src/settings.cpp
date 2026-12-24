@@ -70,6 +70,8 @@ rvl::ColorOrder colorOrder = DEFAULT_COLOR_ORDER;
 uint8_t statusLedBrightness = 0;
 char nickname[NICKNAME_LENGTH + 1] = "";
 uint16_t currentLimit = 0;
+uint8_t pixelOffset = 0;
+rvl::Direction direction = rvl::Direction::Forward;
 
 void updateDeviceMode() {
   rvl::DeviceMode newMode = rvl::getDeviceMode();
@@ -132,6 +134,22 @@ void updateCurrentLimit() {
   if (newCurrentLimit != currentLimit) {
     currentLimit = newCurrentLimit;
     setSetting16("current-limit", currentLimit);
+  }
+}
+
+void updatePixelOffset() {
+  uint8_t newPixelOffset = rvl::getPixelOffset();
+  if (newPixelOffset != pixelOffset) {
+    pixelOffset = newPixelOffset;
+    setSetting("pixel-offset", pixelOffset);
+  }
+}
+
+void updateDirection() {
+  rvl::Direction newDirection = rvl::getDirection();
+  if (newDirection != direction) {
+    direction = newDirection;
+    setSetting("direction", static_cast<uint8_t>(direction));
   }
 }
 
@@ -205,6 +223,15 @@ void init() {
   currentLimit = getSetting16("current-limit", DEFAULT_CURRENT_LIMIT);
   rvl::setCurrentLimit(currentLimit);
   rvl::on(EVENT_CURRENT_LIMIT_UPDATED, updateCurrentLimit);
+
+  pixelOffset = getSetting("pixel-offset", 0);
+  rvl::setPixelOffset(pixelOffset);
+  rvl::on(EVENT_PIXEL_OFFSET_UPDATED, updatePixelOffset);
+
+  direction = static_cast<rvl::Direction>(
+      getSetting("direction", static_cast<uint8_t>(rvl::Direction::Forward)));
+  rvl::setDirection(direction);
+  rvl::on(EVENT_DIRECTION_UPDATED, updateDirection);
 }
 
 char* getWiFiSSID() {

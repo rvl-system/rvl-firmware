@@ -30,7 +30,7 @@ along with RVL Firmware.  If not, see <http://www.gnu.org/licenses/>.
 #define CONFIGURER_ID 20
 #define OTHER_ID 30
 
-#define ALL_CAPABILITIES 0x7f
+#define ALL_CAPABILITIES 0x1ff
 
 const uint8_t HARDWARE_ID[HARDWARE_ID_LENGTH] = {
     0x24, 0xdc, 0xc3, 0xa1, 0xb2, 0xf4};
@@ -60,6 +60,12 @@ void countNickname() {
 }
 void countCurrentLimit() {
   events[6]++;
+}
+void countPixelOffset() {
+  events[7]++;
+}
+void countDirection() {
+  events[8]++;
 }
 
 void deliver(const Bytes& packet) {
@@ -91,7 +97,7 @@ Bytes nicknameBytes(const char* nickname) {
 
 struct Status {
   uint8_t destination;
-  uint8_t capabilities;
+  uint16_t capabilities;
   uint8_t channel;
   uint8_t brightness;
   uint16_t pixelCount;
@@ -99,16 +105,19 @@ struct Status {
   uint8_t statusLedBrightness;
   std::string nickname;
   uint16_t currentLimit;
+  uint8_t pixelOffset;
+  uint8_t direction;
 };
 
 Status readStatus(const Bytes& bytes) {
-  TEST_ASSERT_EQUAL(39, bytes.size());
+  TEST_ASSERT_EQUAL(42, bytes.size());
   TEST_ASSERT_EQUAL(RVLI_PACKET_TYPE_STATUS, bytes[6]);
-  std::string nickname(bytes.begin() + 15, bytes.begin() + 31);
+  std::string nickname(bytes.begin() + 16, bytes.begin() + 32);
   nickname = nickname.substr(0, nickname.find('\0'));
-  return {bytes[7], bytes[8], bytes[9], bytes[10],
-      static_cast<uint16_t>(bytes[11] << 8 | bytes[12]), bytes[13], bytes[14],
-      nickname, static_cast<uint16_t>(bytes[31] << 8 | bytes[32])};
+  return {bytes[7], static_cast<uint16_t>(bytes[8] << 8 | bytes[9]), bytes[10],
+      bytes[11], static_cast<uint16_t>(bytes[12] << 8 | bytes[13]), bytes[14],
+      bytes[15], nickname, static_cast<uint16_t>(bytes[32] << 8 | bytes[33]),
+      bytes[34], bytes[35]};
 }
 
 // The one status sent, read back
@@ -130,6 +139,8 @@ void setUp() {
   rvl::setStatusLedBrightness(60);
   rvl::setNickname("Mini 1");
   rvl::setCurrentLimit(1500);
+  rvl::setPixelOffset(12);
+  rvl::setDirection(rvl::Direction::Forward);
   memset(events, 0, sizeof(events));
   infrastructure.sent.clear();
   fake.animationEndpoint.sent.clear();
@@ -153,9 +164,9 @@ uint32_t eventsFired() {
 
 void test_a_query_is_answered_with_this_nodes_status() {
   const Bytes expected = {'R', 'V', 'L', 'I', RVLI_VERSION, LOCAL_ID,
-      RVLI_PACKET_TYPE_STATUS, CONFIGURER_ID, ALL_CAPABILITIES, 0, 50, 0x01,
-      0x2c, 2, 60, 'M', 'i', 'n', 'i', ' ', '1', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-      0x05, 0xdc, 0x24, 0xdc, 0xc3, 0xa1, 0xb2, 0xf4};
+      RVLI_PACKET_TYPE_STATUS, CONFIGURER_ID, 0x01, 0xff, 0, 50, 0x01, 0x2c, 2,
+      60, 'M', 'i', 'n', 'i', ' ', '1', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x05,
+      0xdc, 12, 0, 0x24, 0xdc, 0xc3, 0xa1, 0xb2, 0xf4};
   deliver(query(LOCAL_ID));
   TEST_ASSERT_EQUAL(1, listBroadcastsSent().size());
   TEST_ASSERT_PACKET(expected, listBroadcastsSent()[0].bytes);
@@ -228,6 +239,18 @@ void test_a_current_limit_is_applied_and_answered() {
   TEST_ASSERT_EQUAL(3000, sentStatus().currentLimit);
 }
 
+void test_a_pixel_offset_is_applied_and_answered() {
+  applyAndRepeat(7, {54});
+  TEST_ASSERT_EQUAL(54, rvl::getPixelOffset());
+  TEST_ASSERT_EQUAL(54, sentStatus().pixelOffset);
+}
+
+void test_a_direction_is_applied_and_answered() {
+  applyAndRepeat(8, {1});
+  TEST_ASSERT(rvl::getDirection() == rvl::Direction::Reverse);
+  TEST_ASSERT_EQUAL(1, sentStatus().direction);
+}
+
 void test_a_property_this_node_lacks_is_left_alone_and_answered() {
   rvl::setCapabilities(ALL_CAPABILITIES &
       ~rvl::capabilityBit(rvl::Property::StatusLedBrightness));
@@ -255,17 +278,20 @@ void test_a_pixel_count_past_the_buffers_lands_as_the_maximum() {
 
 // Only a bug sends one, since rvl-node checks before sending, so the packet is
 // dropped whole rather than answered with the old value
-void test_a_bad_channel_color_order_or_property_drops_the_packet() {
+void test_a_bad_channel_color_order_direction_or_property_is_dropped() {
   deliver(configure(0, {8}));
   TEST_ASSERT_TRUE(fake.logged("Received channel 8, ignoring"));
   deliver(configure(3, {6}));
   TEST_ASSERT_TRUE(fake.logged("Received color order 6, ignoring"));
-  deliver(configure(7, {1}));
-  TEST_ASSERT_TRUE(fake.logged("Received configure for unknown property 7"));
+  deliver(configure(8, {2}));
+  TEST_ASSERT_TRUE(fake.logged("Received direction 2, ignoring"));
+  deliver(configure(9, {1}));
+  TEST_ASSERT_TRUE(fake.logged("Received configure for unknown property 9"));
   TEST_ASSERT_EQUAL(0, listBroadcastsSent().size());
   TEST_ASSERT_EQUAL(0, eventsFired());
   TEST_ASSERT_EQUAL(0, rvl::getChannel());
   TEST_ASSERT(rvl::getColorOrder() == rvl::ColorOrder::GRB);
+  TEST_ASSERT(rvl::getDirection() == rvl::Direction::Forward);
 }
 
 void test_a_full_length_nickname_comes_back_terminated() {
@@ -327,10 +353,11 @@ void test_an_identify_for_another_node_is_not_taken() {
 
 // Another board's reply to whoever asked it
 void test_a_status_from_another_node_changes_nothing() {
-  Bytes payload = {ALL_CAPABILITIES, 7, 255, 0x00, 0x18, 5, 1};
+  Bytes payload = {0x01, 0xff, 7, 255, 0x00, 0x18, 5, 1};
   Bytes nickname = nicknameBytes("other");
   payload.insert(payload.end(), nickname.begin(), nickname.end());
-  payload.insert(payload.end(), {0x0b, 0xb8});
+  payload.insert(payload.end(), {0x0b, 0xb8, 54, 1});
+  payload.insert(payload.end(), HARDWARE_ID, HARDWARE_ID + HARDWARE_ID_LENGTH);
   deliver(rvliPacket(OTHER_ID, RVLI_PACKET_TYPE_STATUS, payload, LOCAL_ID));
   TEST_ASSERT_EQUAL(0, listBroadcastsSent().size());
   TEST_ASSERT_EQUAL(0, eventsFired());
@@ -359,6 +386,8 @@ int main() {
   rvl::on(EVENT_STATUS_LED_BRIGHTNESS_UPDATED, countStatusLedBrightness);
   rvl::on(EVENT_NICKNAME_UPDATED, countNickname);
   rvl::on(EVENT_CURRENT_LIMIT_UPDATED, countCurrentLimit);
+  rvl::on(EVENT_PIXEL_OFFSET_UPDATED, countPixelOffset);
+  rvl::on(EVENT_DIRECTION_UPDATED, countDirection);
   UNITY_BEGIN();
   RUN_TEST(test_a_query_is_answered_with_this_nodes_status);
   RUN_TEST(test_a_query_for_another_node_is_not_answered);
@@ -369,9 +398,11 @@ int main() {
   RUN_TEST(test_a_status_led_brightness_is_applied_and_answered);
   RUN_TEST(test_a_nickname_is_applied_and_answered);
   RUN_TEST(test_a_current_limit_is_applied_and_answered);
+  RUN_TEST(test_a_pixel_offset_is_applied_and_answered);
+  RUN_TEST(test_a_direction_is_applied_and_answered);
   RUN_TEST(test_a_property_this_node_lacks_is_left_alone_and_answered);
   RUN_TEST(test_a_pixel_count_past_the_buffers_lands_as_the_maximum);
-  RUN_TEST(test_a_bad_channel_color_order_or_property_drops_the_packet);
+  RUN_TEST(test_a_bad_channel_color_order_direction_or_property_is_dropped);
   RUN_TEST(test_a_full_length_nickname_comes_back_terminated);
   RUN_TEST(test_identify_answers_and_lasts_its_duration);
   RUN_TEST(test_the_identify_elapsed_time_counts_from_the_latest_identify);
