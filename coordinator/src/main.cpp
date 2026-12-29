@@ -160,7 +160,7 @@ void sendReferenceBroadcast(bool isStartOfSet) {
 void setup() {
   Serial.begin(115200);
 
-  Serial.println("Setting AP (Access Point)...");
+  Serial.printf("Setting up AP with SSID \"%s\"...\n", DEFAULT_WIFI_SSID);
   WiFi.softAP(DEFAULT_WIFI_SSID, DEFAULT_WIFI_PASSPHRASE, WIFI_CHANNEL);
 
   wifi_config_t conf;
